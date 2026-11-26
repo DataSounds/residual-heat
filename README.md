@@ -70,6 +70,38 @@ Main `render` options: `--edge -40` (dome rim latitude), `--field anom|sst`, `--
 `output/sound_controls.csv` has, for each frame: date, ice extent, anomaly and the same values scaled
 from 0 to 1. Open `play_controls.scd` in SuperCollider to play it at 30 values per second and live-code over it.
 
+## PAM sensor (LDR or TSL2591 + blue LED)
+
+A slow, open version of a PAM fluorometer for living phytoplankton cultures. It is an
+artistic signal, not a certified measurement: what matters is how it changes over time.
+
+Two versions, same serial format (the same bridge reads both):
+
+- `sensor/pam_ldr/pam_ldr.ino` — first and simplest: a 5 mm LDR module (AO → A0) and a blue LED.
+  Cheap and easy to show in a workshop; steps of 1.5 s because the LDR is slow.
+  Test: cover the LDR, the value must go down (if not, change `INVERT`).
+- `sensor/pam_tsl2591/pam_tsl2591.ino` — more sensitive: TSL2591 light sensor (I2C).
+
+TSL2591 steps:
+
+1. Wiring (Arduino Uno): TSL2591 VIN→5V (or 3V3, check your board), GND→GND, SDA→A4, SCL→A5;
+   blue LED on pin 9 with a 220 Ω resistor (a logic-level MOSFET for stronger LEDs).
+   Red filter in front of the sensor, everything in a dark box.
+2. Arduino IDE: install "Adafruit TSL2591 Library" and "Adafruit Unified Sensor",
+   upload `sensor/pam_tsl2591/pam_tsl2591.ino`.
+3. Each cycle: dark → weak light (F0) → strong flash (Fm) → dark wait (30 s).
+   Send `b` in the serial monitor with water only in the cuvette to record the blank.
+4. Bridge to OSC and log:
+
+```bash
+pip install -e ".[sensor]"
+residual-heat sensor --port /dev/ttyACM0                 # to SuperCollider (57120)
+residual-heat sensor --osc 127.0.0.1:57120,127.0.0.1:PORT  # several targets: use the OSC port of your Tolvera / Sardine script
+```
+
+OSC messages: `/pam/raw phase full ir`, `/pam/cycle bg f0 fm y0 ym fvfm`, `/pam/fvfm value`.
+Cycles are saved in `output/pam_log.csv`. In SuperCollider, open `sensor/pam_osc.scd`.
+
 ## Data
 
 - NOAA OISST v2.1 (daily, 0.25°): temperature, anomaly vs 1971–2000, sea-ice concentration.

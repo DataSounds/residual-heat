@@ -1,13 +1,13 @@
 """Command line: residual-heat <command> [options]
 
-  init      create the working folder (~/live/residual-heat-work) and copy
-            the SuperCollider file
+  init      create the working folder (~/live/residual-heat-work) and copy the SuperCollider file
   download  download NOAA OISST daily files
   series    OISST files -> daily CSV (sea-ice extent/area, mean SST, mean anomaly)
   render    OISST files -> domemaster PNG frames (South Pole at the zenith)
   sound     series CSV  -> per-frame sound controls (+ optional WAV sketch)
   encode    frames + WAV -> MP4 (H.264, 30 fps) + low-res copy
   all       series + render + sound + encode in one go
+  sensor    PAM sensor (Arduino serial) -> OSC + log
 
 Every data command accepts --synthetic to run with generated test data.
 """
@@ -55,6 +55,11 @@ def cmd_sound(args):
 
 def cmd_encode(args):
     from .encode import cmd_encode as run
+    run(args)
+
+
+def cmd_sensor(args):
+    from .sensor import cmd_sensor as run
     run(args)
 
 
@@ -137,6 +142,17 @@ def build_parser():
     p.add_argument("--preview", type=int, default=1024)
     p.add_argument("--sr", type=int, default=48000)
     p.set_defaults(func=None)
+
+    p = sub.add_parser("sensor", help="PAM sensor (Arduino serial) -> OSC")
+    p.add_argument("--port", default="/dev/ttyACM0", help="serial port of the Arduino")
+    p.add_argument("--baud", type=int, default=115200)
+    p.add_argument("--osc", default="127.0.0.1:57120",
+                   help="OSC targets host:port, comma separated (57120 = SuperCollider)")
+    p.add_argument("--log", help="default: <workdir>/output/pam_log.csv")
+    p.add_argument("--replay", help="read lines from a text file instead of the serial port")
+    p.add_argument("--replay-delay", type=float, default=0.0, help="seconds between replayed lines")
+    p.add_argument("--quiet", action="store_true")
+    p.set_defaults(func=cmd_sensor)
     return ap
 
 
@@ -164,6 +180,8 @@ def resolve_paths(args):
         _fill(args, "out", d["controls"])
         if args.wav is None:
             args.wav = str(d["wav"])
+    if cmd == "sensor":
+        _fill(args, "log", home / "output" / "pam_log.csv")
     if cmd == "encode":
         _fill(args, "frames", d["frames"])
         if args.wav is None:
