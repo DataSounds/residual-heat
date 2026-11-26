@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "residual-heat"
+version = "0.1.0"
+description = "Antarctic sea ice and Southern Ocean temperature (NOAA OISST) as time series, fulldome frames and sound"
+readme = "README.md"
+requires-python = ">=3.9"
+authors = [{ name = "Arnaldo Russo" }]
+license = { text = "MIT" }
+keywords = ["sonification", "oceanography", "antarctica", "sea ice", "fulldome", "live coding", "supercollider"]
+dependencies = [
+    "numpy",
+    "pandas",
+    "scipy",
+    "pillow",
+    "matplotlib",
+    "xarray",
+    "netCDF4",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+residual-heat = "residual_heat.cli:main"
+
+[project.urls]
+Homepage = "https://arnaldorusso.space/en/projetos.html"
+Source = "https://github.com/DataSounds/residual-heat"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+residual_heat = ["supercollider/*.scd"]
