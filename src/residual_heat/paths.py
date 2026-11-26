@@ -39,7 +39,11 @@ def default_paths(home):
 
 
 def install_supercollider_file(home, overwrite=False):
-    """Copy play_controls.scd into the working folder (keeps your edits unless overwrite)."""
+    """Copy play_controls.scd into the working folder (keeps your
+    edits unless overwrite).
+    Handle this automatic install with care. SuperCollider depends as well
+    by SuperDirt and its better to install it separatedlly.
+    """
     dest = home / "play_controls.scd"
     if dest.exists() and not overwrite:
         return dest, False

@@ -1,6 +1,7 @@
 """Command line: residual-heat <command> [options]
 
-  init      create the working folder (~/live/residual-heat-work) and copy the SuperCollider file
+  init      create the working folder (~/live/residual-heat-work) and copy
+            the SuperCollider file
   download  download NOAA OISST daily files
   series    OISST files -> daily CSV (sea-ice extent/area, mean SST, mean anomaly)
   render    OISST files -> domemaster PNG frames (South Pole at the zenith)
