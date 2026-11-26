@@ -41,12 +41,53 @@ def cmd_sound(args):
     ctrl["anom_n"] = norm(ctrl["sst_anom_c"])
     ctrl["anom_trend_n"] = norm(ctrl["sst_anom_c"].rolling(win, center=True, min_periods=1).mean())
     ctrl["ice_trend_n"] = norm(ctrl[ice_col].rolling(win, center=True, min_periods=1).mean())
-    cols = ["frame", "time_s", "date", ice_col, "sst_anom_c", "ice_n", "anom_n", "ice_trend_n", "anom_trend_n"]
+
+    # Futures: disagreement between model runs -> more voices, more detune
+    ens = getattr(args, "ensemble", None)
+    if ens:
+        e = synthetic_ensemble(s) if ens == "synthetic" else pd.read_csv(ens)
+        e["date"] = pd.to_datetime(e["date"]).astype("datetime64[ns]")
+        ctrl["date"] = ctrl["date"].astype("datetime64[ns]")
+        runs = [c for c in e.columns if c != "date"]
+        e["spread"] = e[runs].std(axis=1, ddof=0)
+        ctrl = pd.merge_asof(ctrl.sort_values("date"), e[["date", "spread"]].sort_values("date"),
+                             on="date", direction="nearest").sort_values("frame").reset_index(drop=True)
+        ctrl["spread_n"] = norm(ctrl["spread"])
+        print(f"Ensemble: {len(runs)} runs, spread {ctrl['spread'].min():.3g}–{ctrl['spread'].max():.3g}")
+    else:
+        ctrl["spread"] = 0.0
+        ctrl["spread_n"] = 0.0
+
+    # melting-ice cyanotypes: position in the series (from render, or measured here)
+    cols_extra = []
+    if args.frames_csv and os.path.exists(args.frames_csv) and "cyano_pos" in ctrl.columns:
+        cols_extra = ["cyano_pos"]
+    elif getattr(args, "cyanotypes", None):
+        from .cyano import melt_series, positions
+        _, frac = melt_series(args.cyanotypes, getattr(args, "cyano_order", "white"))
+        if len(frac):
+            ctrl["cyano_pos"] = positions(ctrl["ice_n"], frac)
+            cols_extra = ["cyano_pos"]
+
+    cols = ["frame", "time_s", "date", ice_col, "sst_anom_c", "ice_n", "anom_n", "ice_trend_n",
+            "anom_trend_n", "spread", "spread_n"] + cols_extra
     ctrl[cols].to_csv(args.out, index=False, date_format="%Y-%m-%d")
     print(f"Wrote {len(ctrl)} control rows ({fps:.0f} fps) to {args.out}")
 
     if args.wav:
         write_sketch(ctrl, fps, args.wav, args.sr)
+
+
+def synthetic_ensemble(s, runs=8, seed=3):
+    """Test ensemble: runs that agree in the past and drift apart over time."""
+    import pandas as pd
+    rng = np.random.default_rng(seed)
+    t = np.linspace(0, 1, len(s))
+    out = pd.DataFrame({"date": s["date"]})
+    for r in range(runs):
+        drift = rng.normal(0, 1) * t ** 2 + np.cumsum(rng.normal(0, 0.02, len(s))) * t
+        out[f"run{r + 1}"] = s["sst_anom_c"].values + drift
+    return out
 
 
 def write_sketch(ctrl, fps, path, sr=48000):
@@ -64,6 +105,7 @@ def write_sketch(ctrl, fps, path, sr=48000):
     ice = np.interp(tt, ft, ctrl["ice_n"].values)
     anom = np.interp(tt, ft, ctrl["anom_n"].values)
     trend = np.interp(tt, ft, ctrl["anom_trend_n"].values)
+    spread = np.interp(tt, ft, ctrl["spread_n"].values) if "spread_n" in ctrl else np.zeros(N)
 
     rng = np.random.default_rng(1)
     out = np.zeros((N, 2))
@@ -78,7 +120,12 @@ def write_sketch(ctrl, fps, path, sr=48000):
         amt = np.clip(trend * 5 - k, 0, 1)                   # more voices as it warms
         ph = phase * (1 + det * 0.004 * (0.3 + anom))
         out[:, k % 2] += 0.18 * amt * np.sin(ph)
-    # 3. noise: filtered hiss grows with anomaly
+    # 3. Futures: one voice per possible future, they split apart when runs disagree
+    for k in range(8):
+        amt = np.clip(spread * 8 - k, 0, 1) * 0.08
+        ph = phase * (1 + (k - 3.5) * 0.01 * spread)
+        out[:, k % 2] += amt * np.sin(ph * 2)            # one octave above the heat voice
+    # 4. noise: filtered hiss grows with anomaly
     noise = rng.standard_normal((N, 2))
     from scipy.signal import lfilter
     noise = lfilter([0.05], [1, -0.95], noise, axis=0)

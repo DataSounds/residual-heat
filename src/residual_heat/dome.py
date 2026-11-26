@@ -70,6 +70,37 @@ def baseline_ice(days, load, years, edge_lat, bin_days=5):
     return np.stack([edge_of(m >= ICE_THRESHOLD) for m in mean]), bin_days
 
 
+def frame_ice(args, days, pick, load):
+    """Ice extent of each frame scaled 0..1 (from the series CSV, or measured here)."""
+    import pandas as pd
+    from .sound import norm
+    dates = pd.to_datetime([days[i][0] for i in pick]).astype("datetime64[ns]")
+    series = getattr(args, "series", None)
+    if series and os.path.exists(series):
+        s = pd.read_csv(series, parse_dates=["date"])
+        s["date"] = s["date"].astype("datetime64[ns]")
+        col = "ice_extent_mkm2" if s["ice_extent_mkm2"].notna().any() else "nsidc_extent_mkm2"
+        s = s.dropna(subset=[col]).sort_values("date")
+        v = pd.merge_asof(pd.DataFrame({"date": dates}), s[["date", col]], on="date")[col].bfill()
+        return norm(follow(v, dates, getattr(args, "cyano_follow", "season")))
+    print("No series CSV: measuring ice area frame by frame …", flush=True)
+    area = []
+    for i in pick:
+        f = load(*days[i])
+        w = np.cos(np.deg2rad(f["lat"]))[:, None]
+        area.append(float(((np.nan_to_num(f["ice"]) >= 0.15) * w).sum()))
+    return norm(follow(pd.Series(area), dates, getattr(args, "cyano_follow", "season")))
+
+
+def follow(v, dates, how="season"):
+    """'season': the daily ice (melts and refreezes); 'trend': ~1-year mean (long-term loss)."""
+    if how != "trend":
+        return np.asarray(v, float)
+    years = max(1, (dates[-1] - dates[0]).days / 365)
+    win = max(3, int(len(v) / years))
+    return v.rolling(win, center=True, min_periods=1).mean().values
+
+
 def cmd_render(args):
     from PIL import Image, ImageDraw
     from scipy import ndimage
@@ -98,8 +129,23 @@ def cmd_render(args):
         print(f"Computing baseline ice edge {y0}–{y1} …", flush=True)
         ghosts = baseline_ice(days, load, (y0, y1), args.edge)
 
+    cyano, cpos = None, None
+    if getattr(args, "cyanotypes", None):
+        from .cyano import CyanoLayer, positions
+        cyano = CyanoLayer(args.cyanotypes, args.size, inside,
+                           getattr(args, "cyano_alpha", 0.35), getattr(args, "cyano_mode", "screen"),
+                           getattr(args, "cyano_order", "white"))
+        if len(cyano):
+            print(f"Melting-ice cyanotypes ({len(cyano)}), from most white to most blue:")
+            cyano.report()
+            ice_n = frame_ice(args, days, pick, load)
+            cpos = positions(ice_n, cyano.frac)
+        else:
+            print(f"No images in {args.cyanotypes}: cyanotype layer off")
+            cyano = None
+
     with open(os.path.join(args.out, "frames.csv"), "w") as log:
-        log.write("frame,time_s,date\n")
+        log.write("frame,time_s,date" + (",cyano_pos" if cyano else "") + "\n")
         for k, idx in enumerate(pick):
             d, p = days[idx]
             f = load(d, p)
@@ -120,6 +166,8 @@ def cmd_render(args):
 
             dome = rgb[iy, ix]
             dome[~inside] = 0
+            if cyano:
+                dome = cyano.blend(dome, cpos[k])
             img = Image.fromarray(dome.astype(np.uint8), "RGB")
             if args.label:
                 draw = ImageDraw.Draw(img)
@@ -127,7 +175,8 @@ def cmd_render(args):
                 draw.text((args.size / 2, args.size * 0.93), str(d.year), fill=(220, 220, 220),
                           anchor="mm", font_size=s)
             img.save(os.path.join(args.out, f"{k:06d}.png"), compress_level=1)
-            log.write(f"{k},{k / args.fps:.4f},{d.isoformat()}\n")
+            log.write(f"{k},{k / args.fps:.4f},{d.isoformat()}"
+                      + (f",{cpos[k]:.4f}" if cyano else "") + "\n")
             if k % 100 == 0:
                 print(f"  frame {k}/{nframes}  {d}", flush=True)
     print(f"Wrote {nframes} frames to {args.out}")

@@ -17,6 +17,7 @@ import datetime as dt
 
 from . import __version__
 from .paths import default_paths, install_supercollider_file, workdir
+from .cyano import list_images
 
 
 def _fill(args, name, value):
@@ -89,6 +90,14 @@ def build_parser():
         p.add_argument("--rotate", type=float, default=0.0)
         p.add_argument("--mirror", action="store_true", help="mirror for viewing from inside the dome")
         p.add_argument("--label", action="store_true", help="print the year near the rim")
+        p.add_argument("--cyanotypes", help="folder of scanned melting-ice cyanotypes "
+                       "(default: <workdir>/cyanotypes if it has images; '' = off)")
+        p.add_argument("--cyano-alpha", type=float, default=0.35, help="strength of the cyanotype layer 0..1")
+        p.add_argument("--cyano-mode", choices=["screen", "multiply"], default="screen")
+        p.add_argument("--cyano-order", choices=["white", "name"], default="white",
+                       help="order the prints by measured white area or by file name")
+        p.add_argument("--cyano-follow", choices=["season", "trend"], default="season",
+                       help="cyanotypes follow the daily ice (season) or the long-term loss (trend)")
 
     p = sub.add_parser("init", help="create the working folder")
     p.add_argument("--force", action="store_true", help="replace play_controls.scd")
@@ -109,6 +118,7 @@ def build_parser():
     p.set_defaults(func=cmd_series)
 
     p = sub.add_parser("render", help="domemaster PNG frames")
+    p.add_argument("--series", help="default: <workdir>/output/antarctic_series.csv (ice for the cyanotypes)")
     data_opts(p)
     render_opts(p)
     p.add_argument("--out", help="default: <workdir>/frames")
@@ -119,6 +129,8 @@ def build_parser():
     p.add_argument("--frames-csv", help="default: <workdir>/frames/frames.csv")
     p.add_argument("--seconds", type=float, default=300)
     p.add_argument("--fps", type=int, default=30)
+    p.add_argument("--ensemble", help="CSV with a date column and one column per model run "
+                   "(default: <workdir>/output/ensemble.csv if it exists; 'synthetic' = test data)")
     p.add_argument("--out", help="default: <workdir>/output/sound_controls.csv")
     p.add_argument("--wav", help="default: <workdir>/output/sketch.wav ('' = no WAV)")
     p.add_argument("--sr", type=int, default=48000)
@@ -137,6 +149,7 @@ def build_parser():
     data_opts(p)
     render_opts(p)
     p.add_argument("--nsidc")
+    p.add_argument("--ensemble")
     p.add_argument("--every", type=int, default=1)
     p.add_argument("--crf", type=int, default=16)
     p.add_argument("--preview", type=int, default=1024)
@@ -172,8 +185,15 @@ def resolve_paths(args):
             args.nsidc = str(d["nsidc_csv"])
     if cmd == "series":
         _fill(args, "out", d["series"])
+    if cmd in ("render", "all"):
+        if args.cyanotypes is None:
+            args.cyanotypes = str(d["cyanotypes"]) if list_images(d["cyanotypes"]) else ""
+    if cmd in ("sound", "all"):
+        if args.ensemble is None and d["ensemble"].exists():
+            args.ensemble = str(d["ensemble"])
     if cmd == "render":
         _fill(args, "out", d["frames"])
+        _fill(args, "series", d["series"])
     if cmd == "sound":
         _fill(args, "series", d["series"])
         _fill(args, "frames_csv", d["frames_csv"])
@@ -190,6 +210,7 @@ def resolve_paths(args):
     if cmd == "all":
         # each step reads its own names: keep them apart
         args.out_series = str(d["series"])
+        args.series = str(d["series"])
         args.frames = str(d["frames"])
         args.frames_csv = str(d["frames_csv"])
         args.wav = str(d["wav"])

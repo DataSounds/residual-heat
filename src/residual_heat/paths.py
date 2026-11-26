@@ -10,7 +10,7 @@ from pathlib import Path
 
 DEFAULT_HOME = Path.home() / "live" / "residual-heat-work"
 
-SUBDIRS = ("data/oisst", "data/nsidc", "frames", "output")
+SUBDIRS = ("data/oisst", "data/nsidc", "cyanotypes", "frames", "output")
 
 
 def workdir(path=None, create=True):
@@ -29,6 +29,8 @@ def default_paths(home):
         "oisst_glob": str(home / "data" / "oisst" / "**" / "*.nc"),
         "nsidc_csv": home / "data" / "nsidc" / "S_seaice_extent_daily_v3.0.csv",
         "series": home / "output" / "antarctic_series.csv",
+        "cyanotypes": home / "cyanotypes",
+        "ensemble": home / "output" / "ensemble.csv",
         "frames": home / "frames",
         "frames_csv": home / "frames" / "frames.csv",
         "controls": home / "output" / "sound_controls.csv",
@@ -39,11 +41,7 @@ def default_paths(home):
 
 
 def install_supercollider_file(home, overwrite=False):
-    """Copy play_controls.scd into the working folder (keeps your
-    edits unless overwrite).
-    Handle this automatic install with care. SuperCollider depends as well
-    by SuperDirt and its better to install it separatedlly.
-    """
+    """Copy play_controls.scd into the working folder (keeps your edits unless overwrite)."""
     dest = home / "play_controls.scd"
     if dest.exists() and not overwrite:
         return dest, False

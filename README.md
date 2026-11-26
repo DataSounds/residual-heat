@@ -29,6 +29,7 @@ By default everything is saved in `~/live/residual-heat-work`, which the tool cr
 ~/live/residual-heat-work/
 ├── data/oisst/        OISST daily files (by month)
 ├── data/nsidc/        optional NSIDC extent CSV
+├── cyanotypes/        scans of the melting-ice cyanotypes (optional)
 ├── frames/            domemaster PNG frames + frames.csv
 ├── output/            series, sound controls, WAV, MP4
 └── play_controls.scd  SuperCollider player
@@ -65,10 +66,52 @@ For a 4096 px master: `render --size 4096`.
 Main `render` options: `--edge -40` (dome rim latitude), `--field anom|sst`, `--range 3`,
 `--ghost 1981-1990` (ice edge of those years as a cyan line), `--mirror`, `--rotate`, `--start/--end`, `--label`.
 
+## Melting-ice cyanotypes
+
+Dyed ice stones (red/orange food colour) lie on a glass plate over a cyanotype in a glass
+sandwich, all exposed to the sun. Solid ice blocks the UV and the paper stays white, like
+the ice cover; thin meltwater gives light blue; open paper turns deep blue, like open ocean.
+Make a new print every few minutes with the same ice and the same position.
+
+Scan the prints (any file names) into `cyanotypes/`. `render` measures the white area of
+each scan, orders them from most white to most blue, and for each frame picks the print whose
+white area matches the sea-ice extent of that day, with a crossfade to the next print:
+
+```bash
+residual-heat render --cyano-alpha 0.35 --cyano-mode screen      # default when cyanotypes/ has images
+residual-heat render --cyano-order name                          # order by file name instead (melt_00min, melt_06min …)
+residual-heat render --cyano-follow trend                        # follow the long-term loss, not the seasons
+residual-heat render --cyanotypes ''                             # no cyanotype layer
+```
+
+The position in the series is saved as `cyano_pos` in `frames.csv` and in the sound controls.
+
 ## Sound
 
 `output/sound_controls.csv` has, for each frame: date, ice extent, anomaly and the same values scaled
 from 0 to 1. Open `play_controls.scd` in SuperCollider to play it at 30 values per second and live-code over it.
+
+| data | sound |
+|---|---|
+| ice extent `ice_n` | loudness and brightness of a low drone (55 / 82.5 / 110 Hz) |
+| long-term anomaly `anom_trend_n` | pitch of the heat voice (220 → 622 Hz), up to 5 beating voices, hiss |
+| daily anomaly `anom_n` | detune of the heat voices |
+| ensemble spread `spread_n` | **Futures**: up to 8 voices one octave above the heat voice, more out of tune |
+
+**Futures.** Put the model runs (pyNPZD / OceanParcels ensemble) in a CSV with a `date` column
+and one column per run, e.g. `output/ensemble.csv` (used automatically):
+
+```
+date,run1,run2,run3,...
+2026-01-01,0.41,0.39,0.44,...
+```
+
+`spread` is the standard deviation between the runs on each day. When the runs agree you hear
+one clear voice; when they disagree, more voices enter and drift apart. Try it with
+`residual-heat sound --ensemble synthetic`.
+
+To drive the image live (Tolvera / Taichi), set `~visual = NetAddr("127.0.0.1", PORT)` in
+`play_controls.scd`: each frame is sent as `/rh/frame ice anom trend spread cyano_pos`.
 
 ## PAM sensor (LDR or TSL2591 + blue LED)
 
